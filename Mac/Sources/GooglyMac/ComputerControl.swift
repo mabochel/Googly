@@ -97,35 +97,18 @@ enum ComputerControl {
 
     // MARK: Keyboard
 
-    /// Types text as if on a keyboard, calling `onChunk` as each bit goes in (for the typing animation).
+    /// Types text like a person at a keyboard, one character at a time at a natural pace (see `TypingPace`),
+    /// calling `onChunk` with each character as it goes in (for the typing animation and sounds).
     static func type(_ text: String, onChunk: (String) -> Void) async {
-        // Short text types at a natural pace; long text goes in faster, a few characters at a time.
-        let chunkSize = text.count > 160 ? 6 : 1
-        let pause: Duration = text.count > 160 ? .milliseconds(12) : .milliseconds(22)
-        var chunk = ""
-        for character in text {
+        let delays = TypingPace.delays(for: text)
+        for (character, delay) in zip(text, delays) {
             if character == "\n" || character == "\r" || character == "\t" {
-                if !chunk.isEmpty {
-                    typeUnicode(chunk)
-                    onChunk(chunk)
-                    chunk = ""
-                    try? await Task.sleep(for: pause)
-                }
                 pressKey(code: character == "\t" ? kVK_Tab : kVK_Return, flags: [])
-                try? await Task.sleep(for: pause)
-                continue
+            } else {
+                typeUnicode(String(character))
             }
-            chunk.append(character)
-            if chunk.count >= chunkSize {
-                typeUnicode(chunk)
-                onChunk(chunk)
-                chunk = ""
-                try? await Task.sleep(for: pause)
-            }
-        }
-        if !chunk.isEmpty {
-            typeUnicode(chunk)
-            onChunk(chunk)
+            onChunk(String(character))
+            try? await Task.sleep(for: .milliseconds(delay))
         }
     }
 

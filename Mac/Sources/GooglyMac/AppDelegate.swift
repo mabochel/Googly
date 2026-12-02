@@ -163,6 +163,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         overlay.goHome()
     }
 
+    @objc private func toggleTypingSounds() {
+        settings.typingSounds.toggle()
+        if settings.typingSounds { TypingSounds.shared.key("a") } // a little bip so you hear what it sounds like
+    }
+
     @objc private func dock() { overlay.goHome() }
 
     /// For checking the speech bubble's look: GOOGLY_DEMO_BUBBLE=top|middle|home shows a sample reply.
@@ -353,6 +358,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(follow)
         menu.addItem(item("Stop Pointing", #selector(dock), key: "d"))
         menu.addItem(item("Talk Test", #selector(talkTest), key: "t"))
+        let sounds = item("Typing Sounds", #selector(toggleTypingSounds))
+        sounds.state = settings.typingSounds ? .on : .off
+        menu.addItem(sounds)
         menu.addItem(.separator())
 
         let moodMenu = NSMenu()

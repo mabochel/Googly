@@ -21,7 +21,10 @@ cp Shared/Fonts/*.ttf "$APP/Contents/Resources/"
 # Sign with your Apple Development certificate when there is one, so macOS remembers the
 # Screen Recording and Microphone permissions across rebuilds. Otherwise sign ad hoc.
 # Use the certificate's hash, since the same name can appear twice in the keychain.
-IDENTITY=$(security find-identity -v -p codesigning | grep '"Apple Development' | grep -v REVOKED | head -1 | awk '{print $2}' || true)
+IDENTITY="${BLUEY_SIGN_IDENTITY:-}"  # set by CI to the project's own signing certificate
+if [[ -z "$IDENTITY" ]]; then
+  IDENTITY=$(security find-identity -v -p codesigning | grep '"Apple Development' | grep -v REVOKED | head -1 | awk '{print $2}' || true)
+fi
 codesign --force --sign "${IDENTITY:--}" "$APP"
 # macOS refuses to launch an app whose certificate Apple has revoked, even when the keychain
 # still lists it as valid. Fall back to ad hoc signing then (permissions reset on each rebuild).

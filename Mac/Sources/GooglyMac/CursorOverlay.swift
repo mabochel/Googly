@@ -782,38 +782,65 @@ final class CursorView: NSView {
     }
 
     /// A typed character floating up from the cursor, so you can see him typing.
+    /// Each typed character pops out of his cursor: a little bouncy, tilted letter in one of his blueberry colours
+    /// that floats up and fades, with a squish of the cursor per keystroke and now and then a sparkle or a heart.
     func typedEffect(_ text: String) {
         guard Settings.shared.showCursor, engine.opacity > 0.1 else { return }
-        engine.press(depth: 0.035)
-        for (i, ch) in text.enumerated() where !ch.isWhitespace {
-            let glyph = CATextLayer()
-            glyph.string = NSAttributedString(string: String(ch), attributes: [
-                .font: Fonts.display(22),
-                .foregroundColor: NSColor(hex: Palette.berry3),
-                .strokeColor: NSColor.white,
-                .strokeWidth: -3.5,
-            ])
-            glyph.alignmentMode = .center
-            glyph.bounds = CGRect(x: 0, y: 0, width: 28, height: 30)
-            let start = CGPoint(x: engine.tip.x + engine.size * 0.55 + CGFloat(i) * 6, y: engine.tip.y - 6)
-            glyph.position = layerPoint(start)
-            glyph.opacity = 0
-            let rise = CABasicAnimation(keyPath: "position")
-            rise.fromValue = NSValue(point: layerPoint(start))
-            rise.toValue = NSValue(point: layerPoint(CGPoint(x: start.x + .random(in: -12...16), y: start.y - 46)))
-            rise.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            let fade = CAKeyframeAnimation(keyPath: "opacity")
-            fade.values = [0, 1, 1, 0]
-            fade.keyTimes = [0, 0.12, 0.55, 1]
-            let shrink = CABasicAnimation(keyPath: "transform.scale")
-            shrink.fromValue = 1.1
-            shrink.toValue = 0.75
-            let group = CAAnimationGroup()
-            group.animations = [rise, fade, shrink]
-            group.duration = 0.9
-            glyph.add(group, forKey: "glyph")
-            addTransient(glyph, life: 0.95)
+        engine.press(depth: 0.05)
+        for ch in text {
+            typedCount += 1
+            if !ch.isWhitespace {
+                floatUp(String(ch), color: Self.letterColors.randomElement()!, size: 22, spread: 10)
+            }
+            // A sparkle every so often, and a heart after the end of a sentence.
+            if ".!?".contains(ch) {
+                floatUp("♥", color: NSColor(hex: 0xFF8FC7), size: 18, spread: 18, delay: 0.08)
+            } else if typedCount % 9 == 0 {
+                floatUp("✦", color: NSColor(hex: Palette.berry1), size: 15, spread: 22, delay: 0.05)
+            }
         }
+    }
+
+    private var typedCount = 0
+    private static let letterColors = [NSColor(hex: Palette.berry2), NSColor(hex: Palette.berry3), NSColor(hex: Palette.berry4)]
+
+    private func floatUp(_ text: String, color: NSColor, size: CGFloat, spread: CGFloat, delay: Double = 0) {
+        let glyph = CATextLayer()
+        glyph.string = NSAttributedString(string: text, attributes: [
+            .font: Fonts.display(size),
+            .foregroundColor: color,
+            .strokeColor: NSColor.white,
+            .strokeWidth: -3.5,
+        ])
+        glyph.alignmentMode = .center
+        glyph.contentsScale = window?.backingScaleFactor ?? 2
+        glyph.bounds = CGRect(x: 0, y: 0, width: size + 8, height: size + 10)
+        let start = CGPoint(x: engine.tip.x + engine.size * 0.55 + .random(in: -4...6), y: engine.tip.y - 6)
+        let end = CGPoint(x: start.x + .random(in: -spread...spread + 6), y: start.y - .random(in: 40...56))
+        glyph.position = layerPoint(start)
+        glyph.opacity = 0
+        let rise = CABasicAnimation(keyPath: "position")
+        rise.fromValue = NSValue(point: layerPoint(start))
+        rise.toValue = NSValue(point: layerPoint(end))
+        rise.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.3, 1)
+        let fade = CAKeyframeAnimation(keyPath: "opacity")
+        fade.values = [0, 1, 1, 0]
+        fade.keyTimes = [0, 0.1, 0.6, 1]
+        // Pops in a bit big, settles, then shrinks away: a small bounce rather than a plain fade.
+        let pop = CAKeyframeAnimation(keyPath: "transform.scale")
+        pop.values = [0.3, 1.3, 0.95, 1.05, 0.7]
+        pop.keyTimes = [0, 0.14, 0.26, 0.38, 1]
+        let tilt = CABasicAnimation(keyPath: "transform.rotation.z")
+        let angle = CGFloat.random(in: -0.28...0.28)
+        tilt.fromValue = -angle
+        tilt.toValue = angle
+        let group = CAAnimationGroup()
+        group.animations = [rise, fade, pop, tilt]
+        group.duration = 1.0
+        group.beginTime = CACurrentMediaTime() + delay
+        group.fillMode = .backwards
+        glyph.add(group, forKey: "glyph")
+        addTransient(glyph, life: 1.05 + delay)
     }
 
     /// A little label that pops up next to the cursor, like "⌘T" or "Opening Safari".

@@ -1,0 +1,46 @@
+name: Mac app
+
+on:
+  push:
+    paths: ["Mac/**", "Shared/**", "Tests/**", "Package.swift", "scripts/build-mac.sh", ".github/workflows/mac.yml"]
+  pull_request:
+    paths: ["Mac/**", "Shared/**", "Tests/**", "Package.swift", "scripts/build-mac.sh", ".github/workflows/mac.yml"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test
+        run: swift test
+      # Sign with the project's own certificate when its secrets are available (not on forks), so macOS keeps
+      # Bluey's Screen Recording and Accessibility permissions across updates. Without them it signs ad hoc.
+      - name: Signing certificate
+        env:
+          CERT_B64: ${{ secrets.BLUEY_MAC_CERT_B64 }}
+          CERT_PASSWORD: ${{ secrets.BLUEY_MAC_CERT_PASSWORD }}
+        run: |
+          if [ -z "$CERT_B64" ]; then echo "No signing certificate secret: signing ad hoc"; exit 0; fi
+          KEYCHAIN="$RUNNER_TEMP/bluey.keychain-db"
+          KEYCHAIN_PASSWORD=$(openssl rand -hex 16)
+          echo "$CERT_B64" | base64 -d > "$RUNNER_TEMP/bluey-mac.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 3600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/bluey-mac.p12" -k "$KEYCHAIN" -P "$CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          rm -f "$RUNNER_TEMP/bluey-mac.p12"
+          echo "BLUEY_SIGN_IDENTITY=Bluey Mac Signing" >> "$GITHUB_ENV"
+      - name: Build
+        run: ./scripts/build-mac.sh
+      - name: Package
+        run: |
+          codesign -dv build/Bluey.app 2>&1 | grep -E 'Authority|Signature|Identifier' || true
+          ditto -c -k --keepParent build/Bluey.app Bluey-mac.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bluey-mac-app
+          path: Bluey-mac.zip

@@ -19,6 +19,12 @@ final class Settings {
         set { defaults.set(newValue, forKey: "showCursor"); onChange?() }
     }
 
+    /// Soft toy-keyboard sounds while he types (TypingSounds).
+    var typingSounds: Bool {
+        get { defaults.object(forKey: "typingSounds") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "typingSounds"); onChange?() }
+    }
+
     /// Where the phone sits under the screen, 0 = left edge, 1 = right edge.
     var phonePosition: Double {
         get { defaults.object(forKey: "phonePosition") as? Double ?? 0.5 }
